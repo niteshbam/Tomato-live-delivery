@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 3 — local container infrastructure established.
+**Status:** Phase 1, Task 4 — asynchronous database infrastructure established.
 
 ## Project layout
 
