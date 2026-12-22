@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 1 — project foundation established.
+**Status:** Phase 1, Task 3 — local container infrastructure established.
 
 ## Project layout
 
@@ -32,7 +32,25 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Runtime configuration will be added in Task 2. Container startup will be added in Task 3.
+Runtime configuration is defined in `app/core/config.py` and `.env.example`.
+
+## Container development
+
+Start the API, PostgreSQL and Redis services:
+
+```bash
+docker-compose up --build
+```
+
+The API is available at `http://localhost:8000`. PostgreSQL and Redis use named
+Docker volumes for local persistence. Worker placeholders are opt-in:
+
+```bash
+docker-compose --profile workers up --build
+```
+
+The credentials in `docker-compose.yml` are for local development only. Replace
+them through environment overrides for any shared or deployed environment.
 
 | Document | Covers |
 |---|---|
