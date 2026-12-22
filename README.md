@@ -1,8 +1,38 @@
 # Tomato Live
 
-Order dispatch and live tracking backend (FastAPI, PostgreSQL, Redis).
+Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 0 (design) written. No application code yet.
+**Status:** Phase 1, Task 1 — project foundation established.
+
+## Project layout
+
+```text
+app/
+  api/            HTTP routers
+  core/           configuration, security, errors and middleware
+  infrastructure/ database and Redis integrations
+  models/         SQLAlchemy ORM models
+  schemas/        Pydantic request and response schemas
+  services/       business rules and transactions
+  workers/        background worker entry points
+  utils/          pure helper functions
+alembic/          database migration configuration and revisions
+tests/            automated tests
+```
+
+The implementation follows the design documents in [`docs/`](docs/).
+
+## Local development
+
+Create a virtual environment and install the project with its development tools:
+
+```bash
+python -m venv .venv
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Runtime configuration will be added in Task 2. Container startup will be added in Task 3.
 
 | Document | Covers |
 |---|---|
