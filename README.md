@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 17 — Foundation test suite established.
+**Status:** Phase 1, Task 18 — Authentication, authorization and evaluation tests established.
 
 ## Project layout
 

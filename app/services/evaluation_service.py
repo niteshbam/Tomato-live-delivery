@@ -31,11 +31,12 @@ class ProvisionedActor:
 def _new_user(role: str) -> User:
     """Create a user with a unique synthetic identity and random password."""
 
+    normalized_role = role.upper()
     return User(
         id=uuid4(),
-        email=f"{role.lower()}-{uuid4().hex}@{EVALUATION_EMAIL_DOMAIN}",
+        email=f"{normalized_role.lower()}-{uuid4().hex}@{EVALUATION_EMAIL_DOMAIN}",
         password_hash=hash_password(secrets.token_urlsafe(32)),
-        role=role,
+        role=normalized_role,
     )
 
 

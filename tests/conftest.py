@@ -90,7 +90,7 @@ def settings() -> Settings:
     return get_settings()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def database_engine() -> AsyncIterator[AsyncEngine]:
     """Migrate and return the isolated PostgreSQL test engine."""
 
@@ -102,7 +102,7 @@ async def database_engine() -> AsyncIterator[AsyncEngine]:
         await engine.dispose()
 
 
-@pytest_asyncio.fixture
+@pytest_asyncio.fixture(loop_scope="session")
 async def db_session(database_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
     """Provide a transaction-isolated session that rolls back after each test."""
 
@@ -122,7 +122,7 @@ async def db_session(database_engine: AsyncEngine) -> AsyncIterator[AsyncSession
         await connection.close()
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def redis_client() -> AsyncIterator[Redis]:
     """Provide and clean a dedicated non-zero Redis database for tests."""
 
@@ -136,7 +136,7 @@ async def redis_client() -> AsyncIterator[Redis]:
         await client.aclose()
 
 
-@pytest_asyncio.fixture
+@pytest_asyncio.fixture(loop_scope="session")
 async def app(db_session: AsyncSession, redis_client: Redis):
     """Create an application with database and Redis dependency overrides."""
 
@@ -156,10 +156,10 @@ async def app(db_session: AsyncSession, redis_client: Redis):
         application.dependency_overrides.clear()
 
 
-@pytest_asyncio.fixture
+@pytest_asyncio.fixture(loop_scope="session")
 async def client(app) -> AsyncIterator[AsyncClient]:
     """Provide an async HTTP client backed by the in-process ASGI app."""
 
-    transport = ASGITransport(app=app)
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
         yield client

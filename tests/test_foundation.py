@@ -13,6 +13,7 @@ from app.models.dispatch import Assignment, RiderOffer
 from app.models.order import Order
 from app.models.payment import Payment, PaymentEvent
 from app.models.user import Customer, Restaurant, Rider, User
+from app.schemas.evaluation import EvaluationActorsRequest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import inspect
@@ -114,6 +115,7 @@ async def test_all_expected_tables_exist(database_engine: AsyncEngine) -> None:
             lambda sync_connection: set(inspect(sync_connection).get_table_names())
         )
 
+    table_names.discard("alembic_version")
     assert table_names == expected_tables
 
 
@@ -335,10 +337,17 @@ async def test_not_found_uses_error_envelope(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_validation_failure_uses_error_envelope(client: AsyncClient) -> None:
+async def test_validation_failure_uses_error_envelope(
+    app,
+    client: AsyncClient,
+) -> None:
     """Verify malformed requests use the standardized validation response."""
 
-    response = await client.post("/api/eval/actors", json={})
+    async def validation_target(payload: EvaluationActorsRequest) -> dict:
+        return payload.model_dump()
+
+    app.add_api_route("/test/validation", validation_target, methods=["POST"])
+    response = await client.post("/test/validation", json={})
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"

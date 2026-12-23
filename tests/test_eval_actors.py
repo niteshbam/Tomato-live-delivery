@@ -1,0 +1,141 @@
+"""Evaluation actor provisioning contract tests."""
+
+from __future__ import annotations
+
+import pytest
+from app.core.config import Settings, get_settings
+from app.core.security import decode_access_token
+from app.models.user import Customer, Restaurant, Rider, User
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+@pytest.fixture
+def evaluation_enabled(monkeypatch):
+    """Enable evaluation endpoints for one test and clear cached settings."""
+
+    monkeypatch.setenv("ENABLE_EVAL_ENDPOINTS", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_eval_actor_creation_returns_exact_contract(
+    client: AsyncClient,
+    settings: Settings,
+    evaluation_enabled,
+) -> None:
+    """Verify actor creation returns the documented grouped response."""
+
+    response = await client.post(
+        "/api/eval/actors",
+        json={
+            "riders": 2,
+            "restaurants": 1,
+            "customers": 1,
+            "near": {"lat": 28.63, "lng": 79.80},
+            "rider_capacity": 2,
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert set(body) == {"riders", "restaurants", "customers"}
+    assert all(set(actor) == {"id", "token", "capacity"} for actor in body["riders"])
+    assert all(set(actor) == {"id", "token"} for actor in body["restaurants"])
+    assert all(set(actor) == {"id", "token"} for actor in body["customers"])
+    assert all(actor["capacity"] == 2 for actor in body["riders"])
+
+    roles = (("RIDER", "riders"), ("RESTAURANT", "restaurants"), ("CUSTOMER", "customers"))
+    for role, key in roles:
+        for actor in body[key]:
+            claims = decode_access_token(actor["token"], settings=settings)
+            assert claims.role == role
+            assert str(claims.profile_id) == actor["id"]
+
+
+@pytest.mark.asyncio
+async def test_eval_actor_creation_persists_requested_counts_and_rider_state(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    evaluation_enabled,
+) -> None:
+    """Verify actor records, capacity and rider online state are persisted."""
+
+    response = await client.post(
+        "/api/eval/actors",
+        json={
+            "riders": 3,
+            "restaurants": 2,
+            "customers": 4,
+            "near": {"lat": 28.63, "lng": 79.80},
+            "rider_capacity": 4,
+        },
+    )
+    body = response.json()
+
+    assert response.status_code == 201
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 9
+    assert await db_session.scalar(select(func.count()).select_from(Rider)) == 3
+    assert await db_session.scalar(select(func.count()).select_from(Restaurant)) == 2
+    assert await db_session.scalar(select(func.count()).select_from(Customer)) == 4
+    riders = (await db_session.scalars(select(Rider))).all()
+    assert all(rider.capacity == 4 for rider in riders)
+    assert all(rider.is_online and rider.active_reservations == 0 for rider in riders)
+    assert len(body["riders"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_eval_actor_creation_rejects_invalid_coordinates_and_counts(
+    client: AsyncClient,
+    evaluation_enabled,
+) -> None:
+    """Verify invalid coordinates and negative counts return validation errors."""
+
+    invalid_coordinates = await client.post(
+        "/api/eval/actors",
+        json={
+            "riders": 1,
+            "restaurants": 0,
+            "customers": 0,
+            "near": {"lat": 91, "lng": 79.80},
+            "rider_capacity": 1,
+        },
+    )
+    negative_count = await client.post(
+        "/api/eval/actors",
+        json={
+            "riders": -1,
+            "restaurants": 0,
+            "customers": 0,
+            "near": {"lat": 28.63, "lng": 79.80},
+            "rider_capacity": 1,
+        },
+    )
+
+    assert invalid_coordinates.status_code == 422
+    assert negative_count.status_code == 422
+    assert invalid_coordinates.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert negative_count.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.asyncio
+async def test_eval_endpoint_returns_404_when_disabled(client: AsyncClient) -> None:
+    """Verify evaluation provisioning is unavailable by default."""
+
+    get_settings.cache_clear()
+    response = await client.post(
+        "/api/eval/actors",
+        json={
+            "riders": 1,
+            "restaurants": 0,
+            "customers": 0,
+            "near": {"lat": 28.63, "lng": 79.80},
+            "rider_capacity": 1,
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
