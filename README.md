@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 15 — Evaluation actor provisioning established.
+**Status:** Phase 1, Task 16 — Pytest infrastructure established.
 
 ## Project layout
 
@@ -33,6 +33,16 @@ python -m pip install -e ".[dev]"
 ```
 
 Runtime configuration is defined in `app/core/config.py` and `.env.example`.
+
+## Automated testing
+
+Tests use `TEST_DATABASE_URL` and the non-zero `TEST_REDIS_URL` database. The
+test fixtures reject unsafe database targets, run Alembic migrations before the
+test session, and roll back database changes after each test:
+
+```bash
+pytest
+```
 
 ## Container development
 
