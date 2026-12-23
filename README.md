@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 16 — Pytest infrastructure established.
+**Status:** Phase 1, Task 17 — Foundation test suite established.
 
 ## Project layout
 
