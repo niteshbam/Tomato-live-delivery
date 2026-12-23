@@ -25,3 +25,31 @@ class NotFoundError(AppError):
 
     code = "NOT_FOUND"
     status_code = 404
+
+
+class UnauthorizedError(AppError):
+    """Raised when authentication is missing or invalid."""
+
+    code = "UNAUTHORIZED"
+    status_code = 401
+
+
+class ConflictError(AppError):
+    """Raised when a request conflicts with current resource state."""
+
+    code = "CONFLICT"
+    status_code = 409
+
+
+class ValidationError(AppError):
+    """Raised when a request fails domain validation."""
+
+    code = "VALIDATION_ERROR"
+    status_code = 422
+
+
+class BadRequestError(AppError):
+    """Raised when a request is malformed or otherwise unacceptable."""
+
+    code = "BAD_REQUEST"
+    status_code = 400

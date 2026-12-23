@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 10 — ownership authorization established.
+**Status:** Phase 1, Task 11 — standardized error handling established.
 
 ## Project layout
 

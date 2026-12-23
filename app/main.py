@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.core.error_handlers import register_exception_handlers
 from app.infrastructure.redis import close_redis, initialize_redis
 
 
@@ -25,7 +26,9 @@ def create_app() -> FastAPI:
     Database initialization, middleware and routers are added in Task 13.
     """
 
-    return FastAPI(title="Tomato Live", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(title="Tomato Live", version="0.1.0", lifespan=lifespan)
+    register_exception_handlers(application)
+    return application
 
 
 app = create_app()
