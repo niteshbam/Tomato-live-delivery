@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 5 — ORM models established.
+**Status:** Phase 1, Task 6 — Alembic migrations established.
 
 ## Project layout
 
