@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 12 — structured logging and request IDs established.
+**Status:** Phase 1, Task 13 — FastAPI application integration established.
 
 ## Project layout
 

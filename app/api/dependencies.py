@@ -24,7 +24,11 @@ class CurrentActor:
     profile_id: UUID
 
 
-bearer_scheme = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerAuth",
+    description="JWT bearer access token",
+)
 
 
 async def get_current_actor(
