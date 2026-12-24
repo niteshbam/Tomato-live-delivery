@@ -9,6 +9,7 @@ from fastapi.openapi.utils import get_openapi
 from app.api.evaluation import router as evaluation_router
 from app.api.health import router as health_router
 from app.api.orders import router as orders_router
+from app.api.payments import router as payments_router
 from app.core.error_handlers import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestIDMiddleware
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(evaluation_router)
     application.include_router(orders_router)
+    application.include_router(payments_router)
     register_exception_handlers(application)
 
     def custom_openapi() -> dict:

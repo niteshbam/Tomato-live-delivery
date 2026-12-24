@@ -282,6 +282,10 @@ async def _authorize_transition(
     """Authorize an API or internal transition and return an active assignment when needed."""
 
     if source == "webhook":
+        if target_status == "PLACED" and order.status == "PENDING_PAYMENT":
+            return None
+        if target_status == "CANCELLED" and order.status not in {"CANCELLED", "DELIVERED"}:
+            return None
         if (order.status, target_status) != ("PENDING_PAYMENT", "PLACED"):
             raise _invalid_transition(order, target_status)
         return None

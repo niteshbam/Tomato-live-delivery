@@ -89,3 +89,15 @@ class CancelReasonRequiredError(ValidationError):
     """Raised when a restaurant or administrator omits a cancellation reason."""
 
     code = "CANCEL_REASON_REQUIRED"
+
+
+class InvalidWebhookSignatureError(UnauthorizedError):
+    """Raised when a payment webhook signature is missing, invalid or expired."""
+
+    code = "INVALID_WEBHOOK_SIGNATURE"
+
+
+class PaymentOutOfOrderError(ConflictError):
+    """Raised when a payment provider event violates payment ordering."""
+
+    code = "PAYMENT_OUT_OF_ORDER"
