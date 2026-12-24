@@ -10,8 +10,9 @@ from app.api.dependencies import get_current_actor, require_roles
 from app.core.config import Settings, get_settings
 from app.core.security import CurrentActor
 from app.infrastructure.database import get_db_session
+from app.schemas.order_status import OrderStatusRequest, OrderStatusResponse
 from app.schemas.orders import CreateOrderRequest, OrderCreateResponse, OrderReadResponse
-from app.services.order_service import create_order, get_order
+from app.services.order_service import create_order, get_order, transition_order
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -38,3 +39,21 @@ async def read_order_endpoint(
     """Read an order for its customer, restaurant, rider or an administrator."""
 
     return await get_order(session, actor, order_id)
+
+
+@router.post("/{order_id}/status", response_model=OrderStatusResponse)
+async def transition_order_endpoint(
+    order_id: UUID,
+    payload: OrderStatusRequest,
+    actor: CurrentActor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_db_session),
+) -> OrderStatusResponse:
+    """Apply an authorized order status transition."""
+
+    return await transition_order(
+        session,
+        order_id,
+        payload.status,
+        actor=actor,
+        cancel_reason=payload.cancel_reason,
+    )

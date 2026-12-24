@@ -71,3 +71,21 @@ class IdempotencyKeyConflictError(ConflictError):
     """Raised when an idempotency key is reused for a different request."""
 
     code = "IDEMPOTENCY_KEY_CONFLICT"
+
+
+class InvalidOrderTransitionError(ConflictError):
+    """Raised when an order status transition is not allowed."""
+
+    code = "INVALID_ORDER_TRANSITION"
+
+
+class OrderNotPaidError(ConflictError):
+    """Raised when a paid lifecycle transition lacks a successful payment."""
+
+    code = "ORDER_NOT_PAID"
+
+
+class CancelReasonRequiredError(ValidationError):
+    """Raised when a restaurant or administrator omits a cancellation reason."""
+
+    code = "CANCEL_REASON_REQUIRED"
