@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from app.core.config import Settings, get_settings
 from app.core.security import decode_access_token
@@ -60,6 +62,7 @@ async def test_eval_actor_creation_returns_exact_contract(
 async def test_eval_actor_creation_persists_requested_counts_and_rider_state(
     client: AsyncClient,
     db_session: AsyncSession,
+    settings: Settings,
     evaluation_enabled,
 ) -> None:
     """Verify actor records, capacity and rider online state are persisted."""
@@ -77,11 +80,43 @@ async def test_eval_actor_creation_persists_requested_counts_and_rider_state(
     body = response.json()
 
     assert response.status_code == 201
-    assert await db_session.scalar(select(func.count()).select_from(User)) == 9
-    assert await db_session.scalar(select(func.count()).select_from(Rider)) == 3
-    assert await db_session.scalar(select(func.count()).select_from(Restaurant)) == 2
-    assert await db_session.scalar(select(func.count()).select_from(Customer)) == 4
-    riders = (await db_session.scalars(select(Rider))).all()
+    actor_tokens = [
+        *(actor["token"] for actor in body["riders"]),
+        *(actor["token"] for actor in body["restaurants"]),
+        *(actor["token"] for actor in body["customers"]),
+    ]
+    actor_user_ids = [
+        decode_access_token(token, settings=settings).user_id for token in actor_tokens
+    ]
+    rider_ids = [UUID(actor["id"]) for actor in body["riders"]]
+    restaurant_ids = [UUID(actor["id"]) for actor in body["restaurants"]]
+    customer_ids = [UUID(actor["id"]) for actor in body["customers"]]
+
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(User).where(User.id.in_(actor_user_ids))
+        )
+        == 9
+    )
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(Rider).where(Rider.id.in_(rider_ids))
+        )
+        == 3
+    )
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(Restaurant).where(Restaurant.id.in_(restaurant_ids))
+        )
+        == 2
+    )
+    assert (
+        await db_session.scalar(
+            select(func.count()).select_from(Customer).where(Customer.id.in_(customer_ids))
+        )
+        == 4
+    )
+    riders = (await db_session.scalars(select(Rider).where(Rider.id.in_(rider_ids)))).all()
     assert all(rider.capacity == 4 for rider in riders)
     assert all(rider.is_online and rider.active_reservations == 0 for rider in riders)
     assert len(body["riders"]) == 3

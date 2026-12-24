@@ -27,6 +27,12 @@ class NotFoundError(AppError):
     status_code = 404
 
 
+class OrderNotFoundError(NotFoundError):
+    """Raised when an order does not exist."""
+
+    code = "ORDER_NOT_FOUND"
+
+
 class UnauthorizedError(AppError):
     """Raised when authentication is missing or invalid."""
 
@@ -53,3 +59,15 @@ class BadRequestError(AppError):
 
     code = "BAD_REQUEST"
     status_code = 400
+
+
+class IdempotencyKeyRequiredError(BadRequestError):
+    """Raised when an order request omits its idempotency key."""
+
+    code = "IDEMPOTENCY_KEY_REQUIRED"
+
+
+class IdempotencyKeyConflictError(ConflictError):
+    """Raised when an idempotency key is reused for a different request."""
+
+    code = "IDEMPOTENCY_KEY_CONFLICT"

@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.exceptions import ForbiddenError, OrderNotFoundError
 from app.core.security import CurrentActor
 from app.models.dispatch import Assignment
 from app.models.order import Order
@@ -18,7 +18,7 @@ async def _get_order(session: AsyncSession, order_id: UUID) -> Order:
 
     order = await session.get(Order, order_id)
     if order is None:
-        raise NotFoundError("Order not found")
+        raise OrderNotFoundError("Order not found")
     return order
 
 
