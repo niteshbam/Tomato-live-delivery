@@ -7,10 +7,11 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from app.api.dependencies import CurrentActor, get_current_actor, require_roles
+from app.api.dependencies import get_current_actor, require_roles
 from app.core.config import Settings
 from app.core.exceptions import ForbiddenError
 from app.core.security import (
+    CurrentActor,
     ExpiredAccessTokenError,
     InvalidAccessTokenError,
     create_access_token,

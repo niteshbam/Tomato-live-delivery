@@ -7,8 +7,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentActor
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.security import CurrentActor
 from app.models.dispatch import Assignment
 from app.models.order import Order
 

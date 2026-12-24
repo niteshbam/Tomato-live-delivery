@@ -44,6 +44,21 @@ test session, and roll back database changes after each test:
 pytest
 ```
 
+For Docker-backed verification, create the test database once and run the
+migrations before executing the suite:
+
+```bash
+docker compose up --build -d
+docker compose exec postgres createdb -U tomato tomato_test
+docker compose exec api alembic upgrade head
+export TEST_DATABASE_URL=postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5432/tomato_test
+python -m pytest -q
+ruff check .
+```
+
+In PowerShell, set the test database URL with
+`$env:TEST_DATABASE_URL="postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5432/tomato_test"`.
+
 ## Container development
 
 Start the API, PostgreSQL and Redis services:

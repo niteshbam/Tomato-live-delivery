@@ -139,3 +139,25 @@ async def test_eval_endpoint_returns_404_when_disabled(client: AsyncClient) -> N
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_settings_accept_official_webhook_secret(monkeypatch) -> None:
+    """Verify the official evaluation webhook secret passes configuration validation."""
+
+    monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "whsec_aiopen_r2_test")
+    assert Settings().payment_webhook_secret.get_secret_value() == "whsec_aiopen_r2_test"
+
+
+@pytest.mark.asyncio
+async def test_eval_rejects_latitude_redis_cannot_store(
+    client: AsyncClient,
+    evaluation_enabled,
+) -> None:
+    """Verify coordinates outside Redis GEO latitude bounds are rejected."""
+
+    response = await client.post(
+        "/api/eval/actors",
+        json={"riders": 1, "near": {"lat": 86, "lng": 0}},
+    )
+
+    assert response.status_code == 422

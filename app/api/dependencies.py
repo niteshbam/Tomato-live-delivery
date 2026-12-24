@@ -3,25 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Literal
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.security import InvalidAccessTokenError, decode_access_token
+from app.core.security import CurrentActor, InvalidAccessTokenError, decode_access_token
 
 ActorRole = Literal["CUSTOMER", "RESTAURANT", "RIDER", "ADMIN"]
-
-
-@dataclass(frozen=True, slots=True)
-class CurrentActor:
-    """Identity and role information extracted from a validated JWT."""
-
-    user_id: UUID
-    role: str
-    profile_id: UUID
 
 
 bearer_scheme = HTTPBearer(

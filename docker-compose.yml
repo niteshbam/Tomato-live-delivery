@@ -6,8 +6,8 @@ x-api-environment: &api-environment
   TEST_DATABASE_URL: postgresql+asyncpg://tomato:tomato_dev@postgres:5432/tomato_test
   REDIS_URL: redis://redis:6379/0
   JWT_SECRET: local-development-jwt-secret-change-this-value
-  PAYMENT_WEBHOOK_SECRET: local-development-webhook-secret-change-this-value
-  ENABLE_EVAL_ENDPOINTS: "false"
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-development-webhook-secret-change-this-value}
+  ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-false}
 
 services:
   postgres:

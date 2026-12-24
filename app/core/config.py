@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expiration_minutes: int = Field(default=60, gt=0)
 
-    payment_webhook_secret: SecretStr = Field(..., min_length=32)
+    payment_webhook_secret: SecretStr = Field(..., min_length=16)
     webhook_tolerance_seconds: int = Field(default=300, ge=0)
 
     enable_eval_endpoints: bool = False

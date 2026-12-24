@@ -30,6 +30,15 @@ class ExpiredAccessTokenError(InvalidAccessTokenError):
 
 
 @dataclass(frozen=True, slots=True)
+class CurrentActor:
+    """Identity and role information extracted from a validated JWT."""
+
+    user_id: UUID
+    role: str
+    profile_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class AccessTokenClaims:
     """Validated claims carried by a Tomato Live access token."""
 

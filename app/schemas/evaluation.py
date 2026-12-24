@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class EvaluationCoordinates(BaseModel):
     """Latitude and longitude used as the evaluation seed location."""
 
-    lat: float = Field(..., ge=-90, le=90)
+    lat: float = Field(..., ge=-85.05112878, le=85.05112878)
     lng: float = Field(..., ge=-180, le=180)
 
 

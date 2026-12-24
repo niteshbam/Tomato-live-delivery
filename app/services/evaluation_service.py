@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -28,14 +29,14 @@ class ProvisionedActor:
     capacity: int | None = None
 
 
-def _new_user(role: str) -> User:
+def _new_user(role: str, password_hash: str) -> User:
     """Create a user with a unique synthetic identity and random password."""
 
     normalized_role = role.upper()
     return User(
         id=uuid4(),
         email=f"{normalized_role.lower()}-{uuid4().hex}@{EVALUATION_EMAIL_DOMAIN}",
-        password_hash=hash_password(secrets.token_urlsafe(32)),
+        password_hash=password_hash,
         role=normalized_role,
     )
 
@@ -116,10 +117,11 @@ async def provision_evaluation_actors(
     provisioned_customers: list[ProvisionedActor] = []
     rider_ids: list[UUID] = []
     recorded_at = datetime.now(UTC)
+    password_hash = await asyncio.to_thread(hash_password, secrets.token_urlsafe(32))
 
     async with session.begin():
         for _ in range(riders):
-            user = _new_user("rider")
+            user = _new_user("rider", password_hash)
             profile_id = uuid4()
             session.add(
                 Rider(
@@ -142,7 +144,7 @@ async def provision_evaluation_actors(
             )
 
         for index in range(restaurants):
-            user = _new_user("restaurant")
+            user = _new_user("restaurant", password_hash)
             profile_id = uuid4()
             session.add(
                 Restaurant(
@@ -162,7 +164,7 @@ async def provision_evaluation_actors(
             )
 
         for index in range(customers):
-            user = _new_user("customer")
+            user = _new_user("customer", password_hash)
             profile_id = uuid4()
             session.add(
                 Customer(
