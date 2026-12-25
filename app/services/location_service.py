@@ -21,6 +21,8 @@ from app.models.user import Rider
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 
 GEO_KEY = "riders:geo"
+TRACK_HISTORY_LIMIT = 30
+TRACK_HISTORY_TTL_SECONDS = 5 * 60
 logger = logging.getLogger(__name__)
 
 
@@ -48,6 +50,9 @@ local incoming_recorded_iso = ARGV[5]
 local incoming_speed = ARGV[6]
 local ttl_seconds = tonumber(ARGV[7])
 local restart_after = tonumber(ARGV[8])
+local track_entry = ARGV[12]
+local track_limit = tonumber(ARGV[13])
+local track_ttl_seconds = tonumber(ARGV[14])
 
 if redis.call("EXISTS", KEYS[3]) == 1 then
     return 0
@@ -97,6 +102,9 @@ redis.call(
 )
 redis.call("EXPIRE", meta_key, ttl_seconds)
 redis.call("GEOADD", geo_key, ARGV[10], ARGV[9], ARGV[11])
+redis.call("RPUSH", KEYS[4], track_entry)
+redis.call("LTRIM", KEYS[4], -track_limit, -1)
+redis.call("EXPIRE", KEYS[4], track_ttl_seconds)
 return 1
 """
 
@@ -111,6 +119,12 @@ def rider_offline_key(rider_id: UUID) -> str:
     """Return the Redis key that blocks pings after a rider goes offline."""
 
     return f"rider:offline:{rider_id}"
+
+
+def rider_track_key(rider_id: UUID) -> str:
+    """Return the short-lived accepted location history key for a rider."""
+
+    return f"rider:track:{rider_id}"
 
 
 async def store_rider_location(
@@ -128,10 +142,11 @@ async def store_rider_location(
     try:
         accepted = await redis.eval(
             LOCATION_UPDATE_SCRIPT,
-            3,
+            4,
             rider_meta_key(rider_id),
             GEO_KEY,
             rider_offline_key(rider_id),
+            rider_track_key(rider_id),
             str(receipt.timestamp()),
             receipt.isoformat(),
             "" if payload.seq is None else str(payload.seq),
@@ -143,6 +158,19 @@ async def store_rider_location(
             str(payload.lat),
             str(payload.lng),
             str(rider_id),
+            json.dumps(
+                {
+                    "lat": payload.lat,
+                    "lng": payload.lng,
+                    "recorded_at": (recorded_at or receipt).isoformat(),
+                    "received_at": receipt.isoformat(),
+                    "seq": payload.seq,
+                    "speed": payload.speed,
+                },
+                separators=(",", ":"),
+            ),
+            str(TRACK_HISTORY_LIMIT),
+            str(TRACK_HISTORY_TTL_SECONDS),
         )
     except RedisError as exc:
         raise ServiceUnavailableError("Location storage is unavailable") from exc
@@ -276,6 +304,7 @@ async def set_rider_offline(session: AsyncSession, redis: Redis, rider_id: UUID)
             pipeline = redis.pipeline(transaction=True)
             pipeline.zrem(GEO_KEY, str(rider_id))
             pipeline.delete(rider_meta_key(rider_id))
+            pipeline.delete(rider_track_key(rider_id))
             pipeline.set(rider_offline_key(rider_id), "1")
             await pipeline.execute()
     except RedisError as exc:
