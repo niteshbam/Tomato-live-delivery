@@ -11,9 +11,9 @@ class RiderLocationRequest(BaseModel):
 
     lat: float = Field(..., ge=-85.05112878, le=85.05112878)
     lng: float = Field(..., ge=-180, le=180)
-    seq: int | None = Field(default=None, ge=0)
+    seq: int | None = Field(default=None, ge=0, le=2**53)
     recorded_at: datetime | None = None
-    speed: float | None = Field(default=None, ge=0)
+    speed: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
     @field_validator("lat", "lng", "speed", mode="before")
     @classmethod
@@ -35,7 +35,10 @@ class RiderLocationRequest(BaseModel):
             raise ValueError("recorded_at must include a timezone")
         if value > datetime.now(UTC) + timedelta(seconds=30):
             raise ValueError("recorded_at cannot be more than 30 seconds ahead")
-        return value.astimezone(UTC)
+        try:
+            return value.astimezone(UTC)
+        except OverflowError as exc:
+            raise ValueError("recorded_at is out of range") from exc
 
 
 class RiderLocationResponse(BaseModel):

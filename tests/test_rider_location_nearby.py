@@ -156,7 +156,7 @@ async def test_online_and_ping_lazily_refresh_postgres_last_seen(
     )
     assert response.status_code == 200
     await db_session.refresh(rider)
-    assert rider.is_online is True
+    assert rider.is_online is False
     assert rider.last_seen_at is not None and rider.last_seen_at > old_seen
 
     fresh_seen = rider.last_seen_at
@@ -169,6 +169,6 @@ async def test_online_and_ping_lazily_refresh_postgres_last_seen(
     await db_session.refresh(rider)
     assert rider.last_seen_at == fresh_seen
 
-    await set_rider_online(db_session, rider_id)
+    await set_rider_online(db_session, redis_client, rider_id)
     await db_session.refresh(rider)
     assert rider.is_online is True

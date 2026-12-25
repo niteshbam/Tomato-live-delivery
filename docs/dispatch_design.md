@@ -84,6 +84,7 @@ PostgreSQL holds all business truth. Redis holds rebuildable or transient data.
 |---|---|---|---|---|
 | `riders:geo` | GEO | rider positions | members filtered by freshness | next ping |
 | `rider:meta:{id}` | hash | lat, lng, last_seen, seq, recorded_at, speed | TTL 120 s | next ping |
+| `rider:offline:{id}` | string marker | blocks pings after rider is set offline | until online | online transition |
 | `dispatch:events`, `dispatch:dlq` | stream | jobs | trimmed to about 100k | reconciler |
 | `tracking:order:{id}` | Pub/Sub | live events | none | SSE reads order_events |
 
