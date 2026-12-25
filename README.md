@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 3, Task 4 — Rider location, Redis GEO search and tracking publication established.
+**Status:** Phase 5, Task 4 — Live order tracking, SSE replay and approximate ETA established.
 
 ## Project layout
 
@@ -86,6 +86,15 @@ services; workers will log database errors until the tables exist:
 ```bash
 docker-compose exec api alembic upgrade head
 ```
+
+### Live tracking
+
+`GET /api/orders/{order_id}/track` returns Server-Sent Events with durable order
+status replay, transient rider locations and straight-line approximate ETAs. The
+ETA is not road- or traffic-aware, and becomes `null` when the rider has no
+location or the latest location is older than 60 seconds. Browser `EventSource`
+cannot send the required `Authorization` header, so browser clients should use a
+fetch-based SSE reader that sends the bearer token explicitly.
 
 The credentials in `docker-compose.yml` are for local development only. Replace
 them through environment overrides for any shared or deployed environment.

@@ -89,3 +89,11 @@ async def test_snapshot_eta_changes_after_pickup(
     assert before_pickup["eta_is_approximate"] is True
     assert before_pickup["eta_minutes"] > after_pickup["eta_minutes"]
     assert after_pickup["rider_id"] == str(rider.id)
+
+    await redis_client.hset(
+        rider_meta_key(rider.id),
+        mapping={"last_seen": str(seen.timestamp() - 61)},
+    )
+    stale = await snapshot(db_session, redis_client, order.id, now=seen)
+
+    assert stale["eta_minutes"] is None

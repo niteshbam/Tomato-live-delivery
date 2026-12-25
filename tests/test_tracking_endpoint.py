@@ -7,9 +7,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from app.api.tracking import stream_order_tracking
+from app.api.tracking import get_tracking_redis, stream_order_tracking
+from app.core.exceptions import ServiceUnavailableError
 from app.models.events import OrderEvent
 from httpx import AsyncClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 
 class FakePubSub:
@@ -44,6 +46,13 @@ class FakeRedis:
 
     def pubsub(self) -> FakePubSub:
         return self._pubsub
+
+
+class LostPubSub(FakePubSub):
+    """Pub/Sub double that loses Redis after the initial snapshot."""
+
+    async def get_message(self, *, ignore_subscribe_messages: bool, timeout: float) -> dict:
+        raise RedisConnectionError("Redis connection lost")
 
 
 def _event(event_id: int, status: str) -> OrderEvent:
@@ -147,3 +156,86 @@ async def test_tracking_requires_authentication_before_streaming(
     response = await client.get(f"/api/orders/{uuid4()}/track")
 
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_invalid_last_event_id_is_ignored(monkeypatch) -> None:
+    """Malformed reconnect IDs do not trigger an invalid replay query."""
+
+    order_id = uuid4()
+    pubsub = FakePubSub([])
+    redis = FakeRedis(pubsub)
+    replay_calls = 0
+
+    async def read_snapshot(_order_id, _redis):
+        return {
+            "order_id": str(order_id),
+            "status": "READY",
+            "rider_id": None,
+            "lat": None,
+            "lng": None,
+            "eta_minutes": None,
+            "eta_is_approximate": True,
+            "last_event_id": None,
+            "updated_at": "2026-01-01T00:00:00+00:00",
+        }
+
+    async def read_events(_order_id, _last_id):
+        nonlocal replay_calls
+        replay_calls += 1
+        return []
+
+    monkeypatch.setattr("app.api.tracking._read_snapshot", read_snapshot)
+    monkeypatch.setattr("app.api.tracking._read_events", read_events)
+
+    stream = stream_order_tracking(order_id, redis, "not-an-integer")
+    frame = await stream.__anext__()
+    await stream.aclose()
+
+    assert frame.event == "snapshot"
+    assert replay_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_redis_loss_closes_stream_and_unsubscribes(monkeypatch) -> None:
+    """A mid-stream Redis failure ends the response so the client can reconnect."""
+
+    order_id = uuid4()
+    pubsub = LostPubSub([])
+    redis = FakeRedis(pubsub)
+
+    async def read_snapshot(_order_id, _redis):
+        return {
+            "order_id": str(order_id),
+            "status": "READY",
+            "rider_id": None,
+            "lat": None,
+            "lng": None,
+            "eta_minutes": None,
+            "eta_is_approximate": True,
+            "last_event_id": None,
+            "updated_at": "2026-01-01T00:00:00+00:00",
+        }
+
+    monkeypatch.setattr("app.api.tracking._read_snapshot", read_snapshot)
+
+    stream = stream_order_tracking(order_id, redis)
+    await stream.__anext__()
+    with pytest.raises(StopAsyncIteration):
+        await stream.__anext__()
+
+    assert pubsub.unsubscribed == [f"tracking:order:{order_id}"]
+    assert pubsub.closed is True
+
+
+@pytest.mark.asyncio
+async def test_redis_connect_failure_is_service_unavailable(monkeypatch) -> None:
+    """Redis failure before response creation maps to the public 503 error."""
+
+    async def fail_initialize():
+        raise RedisConnectionError("Redis is unavailable")
+
+    monkeypatch.setattr("app.api.tracking.initialize_redis", fail_initialize)
+
+    with pytest.raises(ServiceUnavailableError):
+        await get_tracking_redis()

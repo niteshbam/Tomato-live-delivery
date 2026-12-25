@@ -18,7 +18,8 @@ from app.api.dependencies import get_current_actor
 from app.core.exceptions import ServiceUnavailableError
 from app.core.security import CurrentActor
 from app.infrastructure.database import database
-from app.infrastructure.redis import get_redis
+from app.infrastructure.redis import initialize_redis
+from app.models.events import OrderEvent
 from app.services.auth_service import assert_order_read_access
 from app.services.tracking_service import (
     events_after,
@@ -43,6 +44,17 @@ async def authorize_tracking_order(
     return actor
 
 
+async def get_tracking_redis() -> Redis:
+    """Verify Redis before opening the response so connect failures remain 503s."""
+
+    try:
+        client = await initialize_redis()
+        await client.ping()
+    except RedisError as exc:
+        raise ServiceUnavailableError("Tracking stream is unavailable") from exc
+    return client
+
+
 async def _read_snapshot(order_id: UUID, redis: Redis) -> dict:
     """Read a fresh snapshot with a session that ends before the next stream wait."""
 
@@ -50,7 +62,7 @@ async def _read_snapshot(order_id: UUID, redis: Redis) -> dict:
         return await snapshot(session, redis, order_id)
 
 
-async def _read_events(order_id: UUID, last_id: int) -> list:
+async def _read_events(order_id: UUID, last_id: int) -> list[OrderEvent]:
     """Read replay rows without retaining a database session between frames."""
 
     async with database.session_factory() as session:
@@ -174,7 +186,15 @@ async def stream_order_tracking(
                         yield _terminal_event(status)
                         return
                 yield ServerSentEvent(
-                    data={"at": datetime.now(UTC).isoformat()},
+                    data={
+                        "at": datetime.now(UTC).isoformat(),
+                        "status": current["status"],
+                        "rider_id": current["rider_id"],
+                        "lat": current["lat"],
+                        "lng": current["lng"],
+                        "eta_minutes": current["eta_minutes"],
+                        "eta_is_approximate": True,
+                    },
                     event="heartbeat",
                 )
                 if current["status"] in FINISHED_STATUSES:
@@ -183,8 +203,10 @@ async def stream_order_tracking(
                 heartbeat_started = time.monotonic()
     except asyncio.CancelledError:
         raise
-    except RedisError as exc:
-        raise ServiceUnavailableError("Tracking stream is unavailable") from exc
+    except RedisError:
+        # The response has already started. Closing lets the client reconnect and
+        # use Last-Event-ID instead of attempting to write a second HTTP response.
+        return
     finally:
         if subscribed:
             try:
@@ -199,7 +221,7 @@ async def stream_order_tracking(
 async def track_order_endpoint(
     order_id: UUID,
     _: CurrentActor = Depends(authorize_tracking_order),
-    redis: Redis = Depends(get_redis),
+    redis: Redis = Depends(get_tracking_redis),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
 ) -> EventSourceResponse:
     """Stream an authorized order's replay and live tracking events."""
