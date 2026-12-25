@@ -7,6 +7,10 @@ x-api-environment: &api-environment
   REDIS_URL: redis://redis:6379/0
   JWT_SECRET: local-development-jwt-secret-change-this-value
   PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-development-webhook-secret-change-this-value}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_API_URL: ${AI_API_URL:-https://api.openai.com/v1/chat/completions}
+  AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+  AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-8}
   ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-false}
   ORDER_CREATE_STATUS: ${ORDER_CREATE_STATUS:-PENDING_PAYMENT}
   WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}

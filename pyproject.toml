@@ -18,11 +18,11 @@ dependencies = [
     "redis>=5.2,<8.0",
     "PyJWT[crypto]>=2.10,<3.0",
     "pwdlib[argon2]>=0.2,<1.0",
+    "httpx>=0.28,<1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.28,<1.0",
     "pytest>=8.3,<9.0",
     "pytest-asyncio>=0.25,<1.0",
     "pytest-cov>=6.0,<7.0",

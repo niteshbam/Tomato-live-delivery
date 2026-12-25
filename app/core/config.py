@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     support_movement_threshold_meters: float = Field(default=50.0, gt=0)
     support_restaurant_wait_radius_meters: float = Field(default=150.0, gt=0)
     support_slow_speed_ratio: float = Field(default=0.5, gt=0, lt=1)
+    ai_api_key: SecretStr | None = None
+    ai_api_url: str = "https://api.openai.com/v1/chat/completions"
+    ai_model: str = "gpt-4o-mini"
+    ai_timeout_seconds: float = Field(default=8.0, gt=0)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
