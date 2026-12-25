@@ -11,6 +11,18 @@ x-api-environment: &api-environment
   ORDER_CREATE_STATUS: ${ORDER_CREATE_STATUS:-PENDING_PAYMENT}
   WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}
 
+x-worker-common: &worker-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  environment: *api-environment
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -60,18 +72,17 @@ services:
       timeout: 5s
       retries: 10
 
-  workers:
-    profiles: ["workers"]
-    build:
-      context: .
-      dockerfile: Dockerfile
-    environment: *api-environment
-    command: ["python", "-m", "app.workers.placeholder"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+  outbox-worker:
+    <<: *worker-common
+    command: ["python", "-m", "app.workers.outbox_worker"]
+
+  dispatch-worker:
+    <<: *worker-common
+    command: ["python", "-m", "app.workers.dispatch_worker"]
+
+  expiry-worker:
+    <<: *worker-common
+    command: ["python", "-m", "app.workers.expiry_worker"]
 
 volumes:
   postgres_data:

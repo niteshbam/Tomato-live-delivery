@@ -73,17 +73,18 @@ REDIS_URL=redis://redis:6379/15 python scripts/phase3_load_check.py
 
 ## Container development
 
-Start the API, PostgreSQL and Redis services:
+Start the API, PostgreSQL, Redis and all three background workers:
 
 ```bash
 docker-compose up --build
 ```
 
 The API is available at `http://localhost:8000`. PostgreSQL and Redis use named
-Docker volumes for local persistence. Worker placeholders are opt-in:
+Docker volumes for local persistence. Run the migration once after starting the
+services; workers will log database errors until the tables exist:
 
 ```bash
-docker-compose --profile workers up --build
+docker-compose exec api alembic upgrade head
 ```
 
 The credentials in `docker-compose.yml` are for local development only. Replace

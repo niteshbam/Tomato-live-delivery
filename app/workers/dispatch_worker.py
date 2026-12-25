@@ -53,7 +53,7 @@ async def ensure_consumer_group(redis: Redis) -> None:
         await redis.xgroup_create(
             DISPATCH_STREAM,
             DISPATCH_GROUP,
-            id="$",
+            id="0",
             mkstream=True,
         )
     except ResponseError as exc:
@@ -174,6 +174,7 @@ async def process_dispatch_event(
         redis,
         restaurant.lat,
         restaurant.lng,
+        limit=200,
         stale_after_seconds=settings.rider_stale_after_seconds,
     )
     async with session_factory() as session:
@@ -230,11 +231,16 @@ async def run_dispatch_worker(
     resolved_consumer_name = consumer_name or _consumer_name()
     wait = sleep or (lambda delay: _wait_or_stop(stop_event, delay))
 
-    await ensure_consumer_group(resolved_redis)
+    group_ready = False
     claim_cursor = "0-0"
 
     while stop_event is None or not stop_event.is_set():
         try:
+            if not group_ready:
+                await ensure_consumer_group(resolved_redis)
+                group_ready = True
+                claim_cursor = "0-0"
+
             claim_cursor, reclaimed = await _claim_idle_messages(
                 resolved_redis,
                 resolved_consumer_name,
@@ -283,6 +289,7 @@ async def run_dispatch_worker(
         except asyncio.CancelledError:
             raise
         except Exception:
+            group_ready = False
             logger.exception("Dispatch worker loop failed; retrying after backoff")
             await wait(FAILURE_BACKOFF_SECONDS)
 
