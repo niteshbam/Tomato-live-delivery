@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     offer_expiry_seconds: int = Field(default=30, gt=0)
     rider_stale_after_seconds: int = Field(default=60, gt=0)
     rider_meta_ttl_seconds: int = Field(default=120, gt=0)
+    rider_speed_kmh: float = Field(default=22.0, gt=0)
+    pre_pickup_buffer_minutes: int = Field(default=5, ge=0)
+    post_pickup_buffer_minutes: int = Field(default=3, ge=0)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
