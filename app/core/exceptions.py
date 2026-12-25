@@ -33,6 +33,12 @@ class OrderNotFoundError(NotFoundError):
     code = "ORDER_NOT_FOUND"
 
 
+class OfferNotFoundError(NotFoundError):
+    """Raised when an offer is not available to the addressed rider."""
+
+    code = "OFFER_NOT_FOUND"
+
+
 class UnauthorizedError(AppError):
     """Raised when authentication is missing or invalid."""
 
@@ -45,6 +51,18 @@ class ConflictError(AppError):
 
     code = "CONFLICT"
     status_code = 409
+
+
+class OfferExpiredError(ConflictError):
+    """Raised when a rider tries to accept an expired offer."""
+
+    code = "OFFER_EXPIRED"
+
+
+class OfferNotPendingError(ConflictError):
+    """Raised when a rider tries to accept an offer that is no longer pending."""
+
+    code = "OFFER_NOT_PENDING"
 
 
 class ValidationError(AppError):

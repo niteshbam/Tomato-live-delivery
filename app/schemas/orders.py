@@ -68,6 +68,27 @@ class ActiveAssignmentResponse(BaseModel):
     status: str
 
 
+class RiderOfferResponse(BaseModel):
+    """A pending rider offer summary."""
+
+    offer_id: UUID
+    order_id: UUID
+
+
+class RiderOffersResponse(BaseModel):
+    """Pending offers visible to one rider."""
+
+    offers: list[RiderOfferResponse]
+
+
+class AcceptOfferResponse(BaseModel):
+    """Assignment returned after a rider accepts an offer."""
+
+    assignment_id: UUID
+    order_id: UUID
+    status: str
+
+
 class OrderReadResponse(BaseModel):
     """Complete order view available to authorized actors."""
 

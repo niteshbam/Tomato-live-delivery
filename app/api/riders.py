@@ -12,8 +12,14 @@ from app.core.config import Settings, get_settings
 from app.core.security import CurrentActor
 from app.infrastructure.database import get_db_session
 from app.infrastructure.redis import get_redis
+from app.schemas.orders import (
+    AcceptOfferResponse,
+    RiderOfferResponse,
+    RiderOffersResponse,
+)
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 from app.services.auth_service import assert_rider_self
+from app.services.dispatch_service import accept_offer, list_pending_offers
 from app.services.location_service import (
     mark_rider_seen,
     publish_rider_location_events,
@@ -21,6 +27,42 @@ from app.services.location_service import (
 )
 
 router = APIRouter(prefix="/api/riders", tags=["riders"])
+
+
+@router.get("/{rider_id}/offers", response_model=RiderOffersResponse)
+async def get_rider_offers(
+    rider_id: UUID,
+    actor: CurrentActor = Depends(require_roles("RIDER")),
+    session: AsyncSession = Depends(get_db_session),
+) -> RiderOffersResponse:
+    """Return this rider's unexpired pending offers."""
+
+    assert_rider_self(actor, rider_id)
+    offers = await list_pending_offers(session, rider_id)
+    return RiderOffersResponse(
+        offers=[RiderOfferResponse(offer_id=offer.id, order_id=offer.order_id) for offer in offers]
+    )
+
+
+@router.post(
+    "/{rider_id}/offers/{offer_id}/accept",
+    response_model=AcceptOfferResponse,
+)
+async def accept_rider_offer(
+    rider_id: UUID,
+    offer_id: UUID,
+    actor: CurrentActor = Depends(require_roles("RIDER")),
+    session: AsyncSession = Depends(get_db_session),
+) -> AcceptOfferResponse:
+    """Accept a pending offer and create the active assignment atomically."""
+
+    assert_rider_self(actor, rider_id)
+    assignment = await accept_offer(session, rider_id, offer_id)
+    return AcceptOfferResponse(
+        assignment_id=assignment.id,
+        order_id=assignment.order_id,
+        status=assignment.status,
+    )
 
 
 @router.post("/{rider_id}/location", response_model=RiderLocationResponse)

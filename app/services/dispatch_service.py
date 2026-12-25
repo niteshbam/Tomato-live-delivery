@@ -12,6 +12,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import (
+    ConflictError,
+    OfferExpiredError,
+    OfferNotFoundError,
+    OfferNotPendingError,
+)
 from app.models.dispatch import Assignment, RiderOffer
 from app.models.events import OrderEvent, OutboxEvent
 from app.models.order import Order
@@ -22,6 +28,108 @@ class RiderCandidate(Protocol):
     """Candidate shape accepted from Redis nearby search."""
 
     rider_id: UUID
+
+
+async def list_pending_offers(
+    session: AsyncSession,
+    rider_id: UUID,
+) -> list[RiderOffer]:
+    """Return only unexpired pending offers for one rider."""
+
+    return list(
+        (
+            await session.scalars(
+                select(RiderOffer)
+                .where(
+                    RiderOffer.rider_id == rider_id,
+                    RiderOffer.status == "PENDING",
+                    RiderOffer.expires_at > func.clock_timestamp(),
+                )
+                .order_by(RiderOffer.created_at, RiderOffer.id)
+            )
+        ).all()
+    )
+
+
+async def accept_offer(
+    session: AsyncSession,
+    rider_id: UUID,
+    offer_id: UUID,
+) -> Assignment:
+    """Accept one offer while locking the order before the offer."""
+
+    transaction = session.begin_nested() if session.in_transaction() else session.begin()
+    async with transaction:
+        order_id = await session.scalar(
+            select(RiderOffer.order_id).where(
+                RiderOffer.id == offer_id,
+                RiderOffer.rider_id == rider_id,
+            )
+        )
+        if order_id is None:
+            raise OfferNotFoundError("Offer not found")
+
+        order = await session.scalar(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+        if order is None:
+            raise OfferNotFoundError("Offer not found")
+
+        offer = await session.scalar(
+            select(RiderOffer)
+            .where(RiderOffer.id == offer_id, RiderOffer.rider_id == rider_id)
+            .with_for_update()
+        )
+        if offer is None:
+            raise OfferNotFoundError("Offer not found")
+
+        database_now = await session.scalar(select(func.clock_timestamp()))
+        assert database_now is not None
+        if offer.status == "PENDING" and offer.expires_at <= database_now:
+            raise OfferExpiredError("Offer has expired")
+        if offer.status != "PENDING":
+            raise OfferNotPendingError("Offer is not pending")
+        if order.status != "READY" or order.dispatch_status != "OFFERED":
+            raise ConflictError("Order is not available for offer acceptance")
+
+        offer.status = "ACCEPTED"
+        offer.responded_at = database_now
+        assignment = Assignment(
+            order_id=order.id,
+            rider_id=rider_id,
+            offer_id=offer.id,
+            status="ACTIVE",
+        )
+        session.add(assignment)
+        await session.flush()
+
+        previous_dispatch_status = order.dispatch_status
+        order.dispatch_status = "ASSIGNED"
+        order.updated_at = datetime.now(UTC)
+        event_payload = {
+            "from_dispatch_status": previous_dispatch_status,
+            "to_dispatch_status": order.dispatch_status,
+            "rider_id": str(rider_id),
+            "offer_id": str(offer.id),
+            "assignment_id": str(assignment.id),
+        }
+        session.add(
+            OrderEvent(
+                order_id=order.id,
+                event_type="ORDER_STATUS_CHANGED",
+                actor_id=None,
+                payload=event_payload,
+            )
+        )
+        session.add(
+            OutboxEvent(
+                event_type="OrderStatusChanged",
+                order_id=order.id,
+                payload={"event_type": "ORDER_STATUS_CHANGED", **event_payload},
+            )
+        )
+
+    return assignment
 
 
 def _unique_rider_ids(candidates: Iterable[UUID | RiderCandidate]) -> list[UUID]:
