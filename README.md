@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 5, Task 5 — Live tracking stream, reconnect handling and verification established.
+**Status:** Phase 6, Task 5 — Deterministic customer support with safe AI fallback established.
 
 ## Project layout
 
@@ -95,6 +95,15 @@ ETA is not road- or traffic-aware, and becomes `null` when the rider has no
 location or the latest location is older than 60 seconds. Browser `EventSource`
 cannot send the required `Authorization` header, so browser clients should use a
 fetch-based SSE reader that sends the bearer token explicitly.
+
+### Customer support
+
+`POST /api/support/ask` answers questions about an order owned by the authenticated
+customer. The application gathers status, payment, dispatch, rider location, ETA,
+timeline and delay facts before optionally calling the configured AI provider. The
+provider only words those facts; it cannot choose which records to read or set the
+delay classification. With no `AI_API_KEY`, an 8-second timeout, or any provider
+failure, the API returns a deterministic fallback answer with HTTP 200.
 
 The credentials in `docker-compose.yml` are for local development only. Replace
 them through environment overrides for any shared or deployed environment.

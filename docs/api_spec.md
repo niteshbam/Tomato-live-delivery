@@ -44,8 +44,9 @@ Items are non-empty, quantity > 0, price >= 0 with two decimals. `request_hash` 
 
 **Accept** → `{"assignment_id":"<uuid>","order_id":"<uuid>","status":"ACTIVE"}`
 
-**Support** `{"order_id":"<uuid>","question":"Where is my food?"}` → `{"answer":"...","delay_reason":"UNKNOWN","evidence":{}}`
-Delay codes: RESTAURANT_PREPARATION_DELAY, NO_RIDER_AVAILABLE, RIDER_ASSIGNMENT_DELAY, RIDER_MOVEMENT_DELAY, LOCATION_DATA_UNAVAILABLE, TRAFFIC_OR_ROUTING_DELAY, UNKNOWN.
+**Support** (owning customer only) `{"order_id":"<uuid>","question":"Where is my food?"}` → `{"answer":"...","delay_reason":"UNKNOWN","evidence":{}}`. The question is limited to 1–500 characters. The application reads all deterministic facts first, closes the database session, and may send only sanitized facts plus the question to the configured AI provider. No API key, timeout or provider error returns a deterministic HTTP 200 fallback answer.
+
+Delay codes: RESTAURANT_PREPARATION_DELAY, NO_RIDER_AVAILABLE, RIDER_ASSIGNMENT_DELAY, RIDER_MOVEMENT_DELAY, LOCATION_DATA_UNAVAILABLE, TRAFFIC_OR_ROUTING_DELAY, UNKNOWN. `evidence` and `delay_reason` always come from application rules, never from the model.
 
 **Eval actors** `{"riders":100,"restaurants":10,"customers":50,"near":{"lat":28.63,"lng":79.80},"rider_capacity":2}` → `{"riders":[{"id":"","token":"","capacity":2}],"restaurants":[{"id":"","token":""}],"customers":[{"id":"","token":""}]}`. Riders are created online with a seeded position.
 
