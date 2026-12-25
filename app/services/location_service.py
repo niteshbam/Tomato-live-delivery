@@ -2,17 +2,35 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from sqlalchemy import case, or_, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
+from app.models.user import Rider
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 
 GEO_KEY = "riders:geo"
+
+
+@dataclass(frozen=True, slots=True)
+class NearbyRider:
+    """A fresh rider location returned by Redis nearby search."""
+
+    rider_id: UUID
+    distance_km: float
+    lat: float
+    lng: float
+    last_seen: datetime
+    seq: int | None
+    recorded_at: datetime | None
+    speed: float | None
 
 LOCATION_UPDATE_SCRIPT = """
 local meta_key = KEYS[1]
@@ -146,3 +164,176 @@ async def seed_rider_locations(
         await pipeline.execute()
     except RedisError as exc:
         raise ServiceUnavailableError("Location storage is unavailable") from exc
+
+
+async def mark_rider_seen(
+    session: AsyncSession,
+    rider_id: UUID,
+    *,
+    seen_at: datetime | None = None,
+    stale_after_seconds: int = 60,
+) -> None:
+    """Mark a rider online and lazily refresh PostgreSQL last_seen_at."""
+
+    now = seen_at or datetime.now(UTC)
+    threshold = now - timedelta(seconds=stale_after_seconds)
+    statement = (
+        update(Rider)
+        .where(Rider.id == rider_id)
+        .values(
+            is_online=True,
+            last_seen_at=case(
+                (
+                    or_(Rider.last_seen_at.is_(None), Rider.last_seen_at < threshold),
+                    now,
+                ),
+                else_=Rider.last_seen_at,
+            ),
+        )
+    )
+    transaction = session.begin_nested() if session.in_transaction() else session.begin()
+    async with transaction:
+        await session.execute(statement)
+
+
+async def set_rider_online(session: AsyncSession, rider_id: UUID) -> None:
+    """Set a rider online without changing the freshness timestamp."""
+
+    transaction = session.begin_nested() if session.in_transaction() else session.begin()
+    async with transaction:
+        await session.execute(
+            update(Rider).where(Rider.id == rider_id).values(is_online=True)
+        )
+
+
+async def set_rider_offline(session: AsyncSession, redis: Redis, rider_id: UUID) -> None:
+    """Set a rider offline and remove its transient Redis location state."""
+
+    transaction = session.begin_nested() if session.in_transaction() else session.begin()
+    try:
+        async with transaction:
+            await session.execute(
+                update(Rider).where(Rider.id == rider_id).values(is_online=False)
+            )
+            pipeline = redis.pipeline(transaction=True)
+            pipeline.zrem(GEO_KEY, str(rider_id))
+            pipeline.delete(rider_meta_key(rider_id))
+            await pipeline.execute()
+    except RedisError as exc:
+        raise ServiceUnavailableError("Location storage is unavailable") from exc
+
+
+def _parse_location_timestamp(value: str | None) -> datetime | None:
+    """Parse either the current epoch representation or an older ISO value."""
+
+    if not value:
+        return None
+    try:
+        return datetime.fromtimestamp(float(value), tz=UTC)
+    except ValueError:
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(UTC)
+
+
+async def _nearby_candidates(
+    redis: Redis,
+    *,
+    lat: float,
+    lng: float,
+    radius_km: float,
+    count: int,
+) -> list[NearbyRider]:
+    """Search Redis and retain only candidates with usable fresh metadata."""
+
+    results = await redis.geosearch(
+        GEO_KEY,
+        longitude=lng,
+        latitude=lat,
+        radius=radius_km,
+        unit="km",
+        sort="ASC",
+        count=count,
+        withcoord=True,
+        withdist=True,
+    )
+    if not results:
+        return []
+
+    pipeline = redis.pipeline(transaction=False)
+    for result in results:
+        pipeline.hgetall(f"rider:meta:{result[0]}")
+    metadata = await pipeline.execute()
+    now = datetime.now(UTC)
+    riders: list[NearbyRider] = []
+    for result, meta in zip(results, metadata, strict=True):
+        if not meta:
+            continue
+        last_seen = _parse_location_timestamp(meta.get("last_seen"))
+        if last_seen is None or (now - last_seen).total_seconds() > 60:
+            continue
+        try:
+            rider_id = UUID(str(result[0]))
+            rider_lat = float(meta["lat"])
+            rider_lng = float(meta["lng"])
+            distance_km = float(result[1])
+        except (KeyError, TypeError, ValueError):
+            continue
+        recorded_at = _parse_location_timestamp(meta.get("recorded_at"))
+        try:
+            seq = int(meta["seq"]) if meta.get("seq") else None
+        except ValueError:
+            seq = None
+        try:
+            speed = float(meta["speed"]) if meta.get("speed") else None
+        except ValueError:
+            speed = None
+        riders.append(
+            NearbyRider(
+                rider_id=rider_id,
+                distance_km=distance_km,
+                lat=rider_lat,
+                lng=rider_lng,
+                last_seen=last_seen,
+                seq=seq,
+                recorded_at=recorded_at,
+                speed=speed,
+            )
+        )
+    return riders
+
+
+async def find_nearby_riders(
+    redis: Redis,
+    lat: float,
+    lng: float,
+    radius_km: float = 5,
+    limit: int = 50,
+) -> list[NearbyRider]:
+    """Find fresh riders ordered by Redis GEO distance."""
+
+    try:
+        riders = await _nearby_candidates(
+            redis,
+            lat=lat,
+            lng=lng,
+            radius_km=radius_km,
+            count=limit,
+        )
+        if riders or limit <= 0:
+            return riders[:limit]
+        return (
+            await _nearby_candidates(
+                redis,
+                lat=lat,
+                lng=lng,
+                radius_km=radius_km,
+                count=200,
+            )
+        )[:limit]
+    except RedisError as exc:
+        raise ServiceUnavailableError("Location search is unavailable") from exc
