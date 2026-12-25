@@ -54,6 +54,13 @@ class ValidationError(AppError):
     status_code = 422
 
 
+class ServiceUnavailableError(AppError):
+    """Raised when a required infrastructure service cannot be reached."""
+
+    code = "SERVICE_UNAVAILABLE"
+    status_code = 503
+
+
 class BadRequestError(AppError):
     """Raised when a request is malformed or otherwise unacceptable."""
 

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.security import create_access_token, hash_password
 from app.models.user import Customer, Restaurant, Rider, User
+from app.services.location_service import seed_rider_locations
 
 EVALUATION_EMAIL_DOMAIN = "evaluation.tomato.live"
 RESTAURANT_JITTER_DEGREES = 0.001
@@ -60,42 +61,6 @@ def _token_for(user: User, profile_id: UUID, settings: Settings) -> str:
         profile_id=profile_id,
         settings=settings,
     )
-
-
-async def _seed_rider_locations(
-    redis: Redis,
-    rider_ids: list[UUID],
-    *,
-    lat: float,
-    lng: float,
-    recorded_at: datetime,
-    ttl_seconds: int,
-) -> None:
-    """Seed rider GEO and metadata records at the requested evaluation location."""
-
-    if not rider_ids:
-        return
-
-    timestamp = recorded_at.isoformat()
-    geo_values: list[str | float] = []
-    pipeline = redis.pipeline(transaction=True)
-    for rider_id in rider_ids:
-        member = str(rider_id)
-        geo_values.extend([lng, lat, member])
-        pipeline.hset(
-            f"rider:meta:{member}",
-            mapping={
-                "lat": str(lat),
-                "lng": str(lng),
-                "last_seen": timestamp,
-                "seq": "0",
-                "recorded_at": timestamp,
-                "speed": "0",
-            },
-        )
-        pipeline.expire(f"rider:meta:{member}", ttl_seconds)
-    pipeline.geoadd("riders:geo", geo_values)
-    await pipeline.execute()
 
 
 async def provision_evaluation_actors(
@@ -184,7 +149,7 @@ async def provision_evaluation_actors(
         await session.flush()
 
     if redis is not None:
-        await _seed_rider_locations(
+        await seed_rider_locations(
             redis,
             rider_ids,
             lat=near_lat,
