@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 1, Task 18 — Authentication, authorization and evaluation tests established.
+**Status:** Phase 3, Task 4 — Rider location, Redis GEO search and tracking publication established.
 
 ## Project layout
 
@@ -58,6 +58,18 @@ ruff check .
 
 In PowerShell, set the test database URL with
 `$env:TEST_DATABASE_URL="postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5432/tomato_test"`.
+
+### Rider location load check
+
+With evaluation endpoints enabled, the Phase 3 location load check provisions 100
+riders and sends one location ping from each rider every 5 seconds. It reports
+request count, errors and p95 latency; the target rate is about 20 requests per
+second.
+
+```bash
+ENABLE_EVAL_ENDPOINTS=true DATABASE_URL=postgresql+asyncpg://tomato:tomato_dev@postgres:5432/tomato_test \
+REDIS_URL=redis://redis:6379/15 python scripts/phase3_load_check.py
+```
 
 ## Container development
 

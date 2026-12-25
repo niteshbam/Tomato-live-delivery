@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import case, or_, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
+from app.models.dispatch import Assignment
+from app.models.order import Order
 from app.models.user import Rider
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 
 GEO_KEY = "riders:geo"
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +199,48 @@ async def mark_rider_seen(
     transaction = session.begin_nested() if session.in_transaction() else session.begin()
     async with transaction:
         await session.execute(statement)
+
+
+async def publish_rider_location_events(
+    session: AsyncSession,
+    redis: Redis,
+    rider_id: UUID,
+    payload: RiderLocationRequest,
+    *,
+    updated_at: datetime,
+) -> None:
+    """Publish a transient rider-location frame for every active assignment."""
+
+    assignments = (
+        await session.execute(
+            select(Assignment.order_id, Order.status)
+            .join(Order, Order.id == Assignment.order_id)
+            .where(Assignment.rider_id == rider_id, Assignment.status == "ACTIVE")
+        )
+    ).all()
+    for order_id, status in assignments:
+        event = json.dumps(
+            {
+                "event": "rider_location",
+                "lat": payload.lat,
+                "lng": payload.lng,
+                "speed": payload.speed,
+                "seq": payload.seq,
+                "eta_minutes": None,
+                "eta_is_approximate": True,
+                "status": status,
+                "updated_at": updated_at.isoformat(),
+            },
+            separators=(",", ":"),
+        )
+        try:
+            await redis.publish(f"tracking:order:{order_id}", event)
+        except RedisError:
+            logger.warning(
+                "Could not publish rider location",
+                extra={"rider_id": str(rider_id), "order_id": str(order_id)},
+                exc_info=True,
+            )
 
 
 async def set_rider_online(session: AsyncSession, rider_id: UUID) -> None:

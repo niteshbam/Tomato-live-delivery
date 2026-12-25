@@ -14,7 +14,11 @@ from app.infrastructure.database import get_db_session
 from app.infrastructure.redis import get_redis
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 from app.services.auth_service import assert_rider_self
-from app.services.location_service import mark_rider_seen, store_rider_location
+from app.services.location_service import (
+    mark_rider_seen,
+    publish_rider_location_events,
+    store_rider_location,
+)
 
 router = APIRouter(prefix="/api/riders", tags=["riders"])
 
@@ -41,5 +45,12 @@ async def update_rider_location(
             rider_id,
             seen_at=received_at,
             stale_after_seconds=settings.rider_stale_after_seconds,
+        )
+        await publish_rider_location_events(
+            session,
+            redis,
+            rider_id,
+            payload,
+            updated_at=received_at,
         )
     return response
