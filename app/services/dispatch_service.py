@@ -3,14 +3,170 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, datetime
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.models.dispatch import Assignment, RiderOffer
+from app.models.events import OrderEvent, OutboxEvent
+from app.models.order import Order
 from app.models.user import Rider
+
+
+class RiderCandidate(Protocol):
+    """Candidate shape accepted from Redis nearby search."""
+
+    rider_id: UUID
+
+
+def _unique_rider_ids(candidates: Iterable[UUID | RiderCandidate]) -> list[UUID]:
+    """Preserve candidate order while removing duplicate rider ids."""
+
+    rider_ids = [
+        candidate if isinstance(candidate, UUID) else candidate.rider_id
+        for candidate in candidates
+    ]
+    return list(dict.fromkeys(rider_ids))
+
+
+async def create_offer(
+    session: AsyncSession,
+    order_id: UUID,
+    candidates: Iterable[UUID | RiderCandidate],
+    settings: Settings | None = None,
+) -> RiderOffer | None:
+    """Reserve capacity and create one pending rider offer atomically."""
+
+    transaction = session.begin_nested() if session.in_transaction() else session.begin()
+    async with transaction:
+        order = await session.scalar(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+        if (
+            order is None
+            or order.status != "READY"
+            or order.payment_status != "SUCCEEDED"
+            or order.dispatch_status != "SEARCHING"
+        ):
+            return None
+
+        candidate_ids = _unique_rider_ids(candidates)
+        if candidate_ids:
+            existing_ids = set(
+                (
+                    await session.scalars(
+                        select(RiderOffer.rider_id).where(
+                            RiderOffer.order_id == order_id,
+                            RiderOffer.rider_id.in_(candidate_ids),
+                        )
+                    )
+                ).all()
+            )
+        else:
+            existing_ids = set()
+
+        for rider_id in candidate_ids:
+            if rider_id in existing_ids:
+                continue
+
+            reserved_rider_id = await session.scalar(
+                update(Rider)
+                .where(
+                    Rider.id == rider_id,
+                    Rider.is_online.is_(True),
+                    Rider.active_reservations < Rider.capacity,
+                )
+                .values(active_reservations=Rider.active_reservations + 1)
+                .returning(Rider.id)
+            )
+            if reserved_rider_id is None:
+                continue
+
+            resolved_settings = settings or get_settings()
+            database_now = await session.scalar(select(func.clock_timestamp()))
+            assert database_now is not None
+            offer = RiderOffer(
+                order_id=order_id,
+                rider_id=reserved_rider_id,
+                status="PENDING",
+                expires_at=database_now
+                + timedelta(seconds=resolved_settings.offer_expiry_seconds),
+            )
+            session.add(offer)
+            await session.flush()
+
+            previous_dispatch_status = order.dispatch_status
+            order.dispatch_status = "OFFERED"
+            order.updated_at = datetime.now(UTC)
+            event_payload = {
+                "from_dispatch_status": previous_dispatch_status,
+                "to_dispatch_status": order.dispatch_status,
+                "rider_id": str(reserved_rider_id),
+                "offer_id": str(offer.id),
+            }
+            session.add(
+                OrderEvent(
+                    order_id=order_id,
+                    event_type="ORDER_STATUS_CHANGED",
+                    actor_id=None,
+                    payload=event_payload,
+                )
+            )
+            session.add(
+                OutboxEvent(
+                    event_type="OrderStatusChanged",
+                    order_id=order_id,
+                    payload={"event_type": "ORDER_STATUS_CHANGED", **event_payload},
+                )
+            )
+            return offer
+
+        order.dispatch_attempts += 1
+        order.updated_at = datetime.now(UTC)
+        if order.dispatch_attempts < 10:
+            database_now = await session.scalar(select(func.clock_timestamp()))
+            assert database_now is not None
+            session.add(
+                OutboxEvent(
+                    event_type="OrderDispatchRetry",
+                    order_id=order_id,
+                    payload={
+                        "order_id": str(order_id),
+                        "dispatch_attempts": order.dispatch_attempts,
+                    },
+                    available_at=database_now + timedelta(seconds=15),
+                )
+            )
+        else:
+            previous_dispatch_status = order.dispatch_status
+            order.dispatch_status = "EXHAUSTED"
+            event_payload = {
+                "from_dispatch_status": previous_dispatch_status,
+                "to_dispatch_status": order.dispatch_status,
+                "dispatch_attempts": order.dispatch_attempts,
+            }
+            session.add(
+                OrderEvent(
+                    order_id=order_id,
+                    event_type="ORDER_STATUS_CHANGED",
+                    actor_id=None,
+                    payload=event_payload,
+                )
+            )
+            session.add(
+                OutboxEvent(
+                    event_type="OrderStatusChanged",
+                    order_id=order_id,
+                    payload={"event_type": "ORDER_STATUS_CHANGED", **event_payload},
+                )
+            )
+
+    return None
 
 
 async def release_order_reservations(session: AsyncSession, order_id: UUID) -> None:
