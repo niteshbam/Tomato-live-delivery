@@ -84,7 +84,7 @@ async def test_support_tools_return_owned_order_facts(
     )
     eta = await get_order_eta(db_session, redis_client, actor, order.id, now=now)
     timeline = await get_order_timeline(db_session, actor, order.id)
-    delay = await get_delay_information(db_session, actor, order.id)
+    delay = await get_delay_information(db_session, redis_client, actor, order.id, now=now)
 
     assert status == {
         "order_status": "READY",
@@ -96,7 +96,7 @@ async def test_support_tools_return_owned_order_facts(
     assert eta["eta_minutes"] is not None
     assert eta["eta_is_approximate"] is True
     assert len(timeline) == 1
-    assert delay == {"delay_reason": "UNKNOWN", "evidence": {}}
+    assert delay == {"delay_reason": "UNKNOWN", "evidence": {"history_points": 0}}
 
 
 @pytest.mark.asyncio

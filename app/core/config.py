@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     rider_speed_kmh: float = Field(default=22.0, gt=0)
     pre_pickup_buffer_minutes: int = Field(default=5, ge=0)
     post_pickup_buffer_minutes: int = Field(default=3, ge=0)
+    support_placed_delay_minutes: int = Field(default=10, gt=0)
+    support_accepted_delay_minutes: int = Field(default=20, gt=0)
+    support_ready_delay_minutes: int = Field(default=2, gt=0)
+    support_movement_window_seconds: int = Field(default=120, gt=0)
+    support_movement_threshold_meters: float = Field(default=50.0, gt=0)
+    support_restaurant_wait_radius_meters: float = Field(default=150.0, gt=0)
+    support_slow_speed_ratio: float = Field(default=0.5, gt=0, lt=1)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
