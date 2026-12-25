@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.models.dispatch import RiderOffer
 from app.models.events import OutboxEvent
 from app.services.dispatch_service import create_offer
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.test_order_status import _seed_order
@@ -103,11 +103,26 @@ async def test_no_capacity_schedules_retry_then_exhausts(
     assert retry is not None
     assert retry.available_at > datetime.now(UTC) + timedelta(seconds=14)
 
+    async def deliver_retry() -> None:
+        """Mark the waiting retry as published, as the outbox worker would."""
+
+        await db_session.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.order_id == order.id, OutboxEvent.published_at.is_(None))
+            .values(published_at=func.now())
+        )
+
+    # A duplicate delivery while the retry waits does not use an attempt.
+    await create_offer(db_session, order.id, [missing_rider])
+    assert order.dispatch_attempts == 1
+
     for _ in range(8):
+        await deliver_retry()
         await create_offer(db_session, order.id, [missing_rider])
     assert order.dispatch_attempts == 9
     assert order.dispatch_status == "SEARCHING"
 
+    await deliver_retry()
     await create_offer(db_session, order.id, [missing_rider])
     assert order.dispatch_attempts == 10
     assert order.dispatch_status == "EXHAUSTED"

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 
 import pytest
 from app.models.events import OutboxEvent
@@ -11,10 +10,21 @@ from app.workers.outbox_worker import DISPATCH_STREAM, publish_outbox_batch
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.test_order_status import _seed_order
+
+
+@pytest.fixture(autouse=True)
+async def empty_outbox(db_session: AsyncSession) -> None:
+    """Ignore rows committed by other tests; rolled back with this test."""
+
+    await db_session.execute(
+        update(OutboxEvent)
+        .where(OutboxEvent.published_at.is_(None))
+        .values(published_at=func.now())
+    )
 
 
 @pytest.mark.asyncio
@@ -29,7 +39,6 @@ async def test_order_ready_is_added_to_dispatch_stream(
         event_type="OrderReady",
         order_id=order.id,
         payload={"order_id": str(order.id)},
-        available_at=datetime.now(UTC),
     )
     db_session.add(event)
     await db_session.flush()
@@ -63,7 +72,6 @@ async def test_order_status_changed_is_published_to_tracking_channel(
         event_type="OrderStatusChanged",
         order_id=order.id,
         payload={"event_type": "ORDER_STATUS_CHANGED", "to_status": "READY"},
-        available_at=datetime.now(UTC),
     )
     db_session.add(event)
     await db_session.flush()
@@ -95,7 +103,6 @@ async def test_redis_failure_leaves_outbox_event_unpublished(
         event_type="OrderReady",
         order_id=order.id,
         payload={"order_id": str(order.id)},
-        available_at=datetime.now(UTC),
     )
     db_session.add(event)
     await db_session.flush()

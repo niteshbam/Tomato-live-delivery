@@ -58,4 +58,4 @@ Python 3.12, FastAPI (>= 0.135 for `fastapi.sse`), SQLAlchemy 2.0.x async with a
 | outbox_worker | outbox_events.published_at | dispatch:events, tracking:order:* |
 | dispatch_worker | — | dispatch:dlq |
 
-`tracking_service` and `support_service` only read. Changes to another service's table go through that service inside the caller's transaction: cancel, delivery and payment call `dispatch_service` to release capacity, and only `order_service` functions change order status or `dispatch_status`, including when dispatch or payment asks.
+`tracking_service` and `support_service` only read. Changes to another service's table go through that service inside the caller's transaction: cancel, delivery and payment call `dispatch_service` to release capacity. `order_service` changes order status, and `order_service` or `dispatch_service` may change `dispatch_status` while holding the order row lock, including when dispatch or payment asks.

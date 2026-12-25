@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.logging import configure_logging
 from app.infrastructure.database import database
 from app.infrastructure.redis import close_redis, initialize_redis
 from app.models.events import OutboxEvent
@@ -135,14 +136,15 @@ async def run_outbox_worker(
     while stop_event is None or not stop_event.is_set():
         try:
             async with resolved_factory() as session:
-                await publish_outbox_batch(session, resolved_redis)
+                published = await publish_outbox_batch(session, resolved_redis)
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.exception("Outbox publication failed; retrying after backoff")
             await wait(FAILURE_BACKOFF_SECONDS)
             continue
-        await wait(POLL_INTERVAL_SECONDS)
+        if published < BATCH_SIZE:
+            await wait(POLL_INTERVAL_SECONDS)
 
 
 def _install_signal_handlers(stop_event: asyncio.Event) -> None:
@@ -171,6 +173,7 @@ async def _run() -> None:
 def main() -> None:
     """Run the outbox worker as a container process."""
 
+    configure_logging()
     asyncio.run(_run())
 
 

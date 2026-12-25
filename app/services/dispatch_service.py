@@ -126,6 +126,20 @@ async def create_offer(
             )
             return offer
 
+        # A duplicate delivery must not use up another attempt while a retry waits.
+        scheduled_retry = await session.scalar(
+            select(OutboxEvent.id)
+            .where(
+                OutboxEvent.order_id == order_id,
+                OutboxEvent.event_type == "OrderDispatchRetry",
+                OutboxEvent.published_at.is_(None),
+                OutboxEvent.available_at > func.clock_timestamp(),
+            )
+            .limit(1)
+        )
+        if scheduled_retry is not None:
+            return None
+
         order.dispatch_attempts += 1
         order.updated_at = datetime.now(UTC)
         if order.dispatch_attempts < 10:
