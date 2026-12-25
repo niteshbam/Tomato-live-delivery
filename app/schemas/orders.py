@@ -19,8 +19,8 @@ class DeliveryLocation(BaseModel):
 class CreateOrderItem(BaseModel):
     """A customer-supplied order line item."""
 
-    name: str = Field(..., min_length=1)
-    quantity: int = Field(..., gt=0)
+    name: str = Field(..., min_length=1, max_length=200, pattern=r"^[^\x00]+$")
+    quantity: int = Field(..., gt=0, le=1000)
     unit_price: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2)
 
 
@@ -28,9 +28,9 @@ class CreateOrderRequest(BaseModel):
     """Validated input for creating an order."""
 
     restaurant_id: UUID
-    items: list[CreateOrderItem] = Field(..., min_length=1)
+    items: list[CreateOrderItem] = Field(..., min_length=1, max_length=100)
     delivery_location: DeliveryLocation
-    delivery_address: str | None = None
+    delivery_address: str | None = Field(None, max_length=500, pattern=r"^[^\x00]*$")
 
 
 class OrderCreateResponse(BaseModel):

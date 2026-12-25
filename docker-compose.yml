@@ -8,6 +8,8 @@ x-api-environment: &api-environment
   JWT_SECRET: local-development-jwt-secret-change-this-value
   PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-development-webhook-secret-change-this-value}
   ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-false}
+  ORDER_CREATE_STATUS: ${ORDER_CREATE_STATUS:-PENDING_PAYMENT}
+  WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}
 
 services:
   postgres:

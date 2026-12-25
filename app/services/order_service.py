@@ -293,6 +293,17 @@ async def _authorize_transition(
     if actor is None:
         raise ForbiddenError("An actor is required for this transition")
 
+    if actor.role == "CUSTOMER" and order.customer_id != actor.profile_id:
+        raise ForbiddenError("Customer does not own this order")
+    if actor.role == "RESTAURANT" and order.restaurant_id != actor.profile_id:
+        raise ForbiddenError("Restaurant does not own this order")
+    if actor.role == "RIDER" and not await session.scalar(
+        select(Assignment.id)
+        .where(Assignment.order_id == order.id, Assignment.rider_id == actor.profile_id)
+        .limit(1)
+    ):
+        raise ForbiddenError("Rider has no assignment for this order")
+
     if target_status == "CANCELLED":
         if actor.role == "CUSTOMER":
             if order.customer_id != actor.profile_id:

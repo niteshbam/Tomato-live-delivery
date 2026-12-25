@@ -20,7 +20,9 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 @router.post("", response_model=OrderCreateResponse, status_code=201)
 async def create_order_endpoint(
     payload: CreateOrderRequest,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", max_length=255)
+    ] = None,
     actor: CurrentActor = Depends(require_roles("CUSTOMER")),
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_db_session),

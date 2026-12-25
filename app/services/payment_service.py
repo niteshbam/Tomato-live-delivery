@@ -8,7 +8,6 @@ import json
 import time
 from uuid import UUID
 
-from fastapi import Request
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -48,20 +47,22 @@ def _signature_parts(header: str | None) -> tuple[int, str]:
 
 
 async def read_and_verify_webhook(
-    request: Request,
+    raw_body: bytes,
+    signature: str | None,
     settings: Settings,
 ) -> PaymentWebhookPayload:
     """Read raw bytes, authenticate the signature and parse the provider body."""
 
-    raw_body = await request.body()
-    timestamp, supplied_signature = _signature_parts(request.headers.get("X-Signature"))
+    timestamp, supplied_signature = _signature_parts(signature)
     signed_payload = str(timestamp).encode("ascii") + b"." + raw_body
     expected_signature = hmac.new(
         settings.payment_webhook_secret.get_secret_value().encode("utf-8"),
         signed_payload,
         hashlib.sha256,
     ).hexdigest()
-    if not hmac.compare_digest(expected_signature, supplied_signature):
+    if not hmac.compare_digest(
+        expected_signature.encode("ascii"), supplied_signature.encode("utf-8")
+    ):
         raise InvalidWebhookSignatureError("Payment webhook signature is invalid")
     if abs(time.time() - timestamp) > settings.webhook_tolerance_seconds:
         raise InvalidWebhookSignatureError("Payment webhook signature has expired")

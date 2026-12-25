@@ -19,6 +19,8 @@ async def payment_webhook(
 ) -> PaymentWebhookResponse:
     """Verify and process a provider webhook without requiring a JWT."""
 
-    payload = await read_and_verify_webhook(request, settings)
+    payload = await read_and_verify_webhook(
+        await request.body(), request.headers.get("X-Signature"), settings
+    )
     await handle_payment_webhook(session, payload)
     return PaymentWebhookResponse()
