@@ -81,7 +81,10 @@ def order_event_frame(event: OrderEvent) -> dict:
 
     payload = dict(event.payload or {})
     dispatch_status = payload.get("dispatch_status") or payload.get("to_dispatch_status")
-    status = payload.get("status") or payload.get("to_status") or dispatch_status
+    status = payload.get("status") or payload.get("to_status")
+    if status is None and dispatch_status is not None:
+        # Dispatch-only events happen only while the order is READY.
+        status = "READY"
     payload["status"] = status
     if dispatch_status is not None:
         payload["dispatch_status"] = dispatch_status
@@ -103,6 +106,12 @@ async def snapshot(
 ) -> dict:
     """Build the current tracking state without changing database or Redis data."""
 
+    latest_event_id = await session.scalar(
+        select(OrderEvent.id)
+        .where(OrderEvent.order_id == order_id)
+        .order_by(desc(OrderEvent.id))
+        .limit(1)
+    )
     row = await session.execute(
         select(Order, Restaurant)
         .join(Restaurant, Restaurant.id == Order.restaurant_id)
@@ -141,13 +150,6 @@ async def snapshot(
         now=now,
         stale_after_seconds=resolved_settings.rider_stale_after_seconds,
     )
-    latest_event_id = await session.scalar(
-        select(OrderEvent.id)
-        .where(OrderEvent.order_id == order_id)
-        .order_by(desc(OrderEvent.id))
-        .limit(1)
-    )
-
     return {
         "order_id": str(order.id),
         "status": order.status,

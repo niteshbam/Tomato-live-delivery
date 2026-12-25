@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend built with FastAPI, PostgreSQL and Redis.
 
-**Status:** Phase 5, Task 4 — Live order tracking, SSE replay and approximate ETA established.
+**Status:** Phase 5, Task 5 — Live tracking stream, reconnect handling and verification established.
 
 ## Project layout
 

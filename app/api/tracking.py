@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -78,7 +79,7 @@ def _valid_last_event_id(value: str | None) -> int | None:
         parsed = int(value)
     except (TypeError, ValueError):
         return None
-    return parsed if parsed >= 0 else None
+    return parsed if 0 <= parsed < 2**63 else None
 
 
 def _event_from_order_event(event) -> ServerSentEvent:
@@ -140,13 +141,19 @@ async def stream_order_tracking(
                 yield _event_from_order_event(event)
 
         current = await _read_snapshot(order_id, redis)
-        latest_id = current.get("last_event_id")
-        if latest_id is not None:
-            last_sent_id = max(last_sent_id, latest_id)
+        latest_id = current.get("last_event_id") or 0
+        if last_id is None or last_id > latest_id:
+            # No usable Last-Event-ID: the snapshot covers everything up to here.
+            last_sent_id = latest_id
+        elif latest_id > last_sent_id:
+            # Events committed between the replay and the snapshot.
+            for event in await _read_events(order_id, last_sent_id):
+                last_sent_id = event.id
+                yield _event_from_order_event(event)
         yield ServerSentEvent(
             data=current,
             event="snapshot",
-            id=str(latest_id) if latest_id is not None else None,
+            id=str(last_sent_id) if last_sent_id else None,
         )
         if current["status"] in FINISHED_STATUSES:
             yield _terminal_event(current["status"])
@@ -223,13 +230,9 @@ async def track_order_endpoint(
     _: CurrentActor = Depends(authorize_tracking_order),
     redis: Redis = Depends(get_tracking_redis),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
-) -> EventSourceResponse:
+) -> AsyncIterable[ServerSentEvent]:
     """Stream an authorized order's replay and live tracking events."""
 
-    return EventSourceResponse(
-        stream_order_tracking(order_id, redis, last_event_id),
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    async with aclosing(stream_order_tracking(order_id, redis, last_event_id)) as frames:
+        async for frame in frames:
+            yield frame
