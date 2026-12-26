@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 
@@ -68,13 +69,23 @@ async def answer_question(
     }
     headers = {"Authorization": f"Bearer {api_key}"}
     try:
-        async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
-            response = await client.post(settings.ai_api_url, headers=headers, json=payload)
-            response.raise_for_status()
-            data = response.json()
+        # httpx limits each read; this limits the whole call.
+        async with asyncio.timeout(settings.ai_timeout_seconds):
+            async with httpx.AsyncClient() as client:
+                response = await client.post(settings.ai_api_url, headers=headers, json=payload)
+                response.raise_for_status()
+                data = response.json()
         answer = data["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("Provider returned an empty answer")
         return answer.strip()
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
+    except (
+        TimeoutError,
+        httpx.HTTPError,
+        httpx.InvalidURL,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+    ):
         return fallback_answer(facts)

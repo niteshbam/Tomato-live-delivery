@@ -251,7 +251,11 @@ async def get_order_timeline(
         {
             "id": event.id,
             "event_type": event.event_type,
-            "payload": dict(event.payload or {}),
+            "payload": {
+                key: value
+                for key, value in (event.payload or {}).items()
+                if not key.endswith("_id")
+            },
             "created_at": event.created_at.isoformat(),
         }
         for event in events
@@ -380,15 +384,36 @@ async def get_delay_information(
         and distance_to_restaurant_meters <= resolved_settings.support_restaurant_wait_radius_meters
     )
 
+    since = _utc(
+        await session.scalar(
+            select(Assignment.created_at).where(
+                Assignment.order_id == order.id,
+                Assignment.status == "ACTIVE",
+            )
+        )
+    )
+    if order.status == "PICKED_UP":
+        since = max(since, status_started)
+
     raw_history = await redis.lrange(rider_track_key(active_rider), 0, -1)
     history = sorted(
-        (entry for raw_entry in raw_history if (entry := _history_entry(raw_entry)) is not None),
+        (
+            entry
+            for raw_entry in raw_history
+            if (entry := _history_entry(raw_entry)) is not None and entry[0] >= since
+        ),
         key=lambda entry: entry[0],
     )
     if len(history) < 2:
         return _delay_result("UNKNOWN", history_points=len(history))
-    first_entry = history[0]
     latest_entry = history[-1]
+    window = resolved_settings.support_movement_window_seconds
+    older = [
+        entry
+        for entry in history
+        if (latest_entry[0] - entry[0]).total_seconds() >= window
+    ]
+    first_entry = older[-1] if older else history[0]
     duration_seconds = (latest_entry[0] - first_entry[0]).total_seconds()
     if duration_seconds < resolved_settings.support_movement_window_seconds:
         return _delay_result(

@@ -21,7 +21,7 @@ from app.models.user import Rider
 from app.schemas.rider_location import RiderLocationRequest, RiderLocationResponse
 
 GEO_KEY = "riders:geo"
-TRACK_HISTORY_LIMIT = 30
+TRACK_HISTORY_LIMIT = 150
 TRACK_HISTORY_TTL_SECONDS = 5 * 60
 logger = logging.getLogger(__name__)
 

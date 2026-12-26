@@ -6,10 +6,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import require_roles
 from app.core.config import Settings, get_settings
+from app.core.exceptions import ServiceUnavailableError
 from app.core.security import CurrentActor
 from app.infrastructure.ai_provider import answer_question
 from app.infrastructure.database import get_db_session
@@ -65,17 +67,27 @@ async def ask_support(
 ) -> SupportAskResponse:
     """Answer an owned customer's order question from current application facts."""
 
-    status = await get_order_status(session, actor, payload.order_id)
-    rider_location = await get_rider_location(session, redis, actor, payload.order_id)
-    eta = await get_order_eta(session, redis, actor, payload.order_id, settings=settings)
-    timeline = await get_order_timeline(session, actor, payload.order_id)
-    delay = await get_delay_information(
-        session,
-        redis,
-        actor,
-        payload.order_id,
-        settings=settings,
-    )
+    try:
+        status = await get_order_status(session, actor, payload.order_id)
+        rider_location = await get_rider_location(session, redis, actor, payload.order_id)
+        eta = await get_order_eta(session, redis, actor, payload.order_id, settings=settings)
+        timeline = await get_order_timeline(session, actor, payload.order_id)
+        delay = await get_delay_information(
+            session,
+            redis,
+            actor,
+            payload.order_id,
+            settings=settings,
+        )
+    except RedisError as exc:
+        raise ServiceUnavailableError("Live order data is unavailable") from exc
+    if not rider_location.get("available"):
+        # An old position must not reach the model as if it were current.
+        rider_location = {
+            key: value
+            for key, value in rider_location.items()
+            if key not in {"lat", "lng"}
+        }
     facts = _public_facts(
         {
             "status": status,

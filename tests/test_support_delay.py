@@ -269,7 +269,7 @@ async def test_stationary_assigned_rider_is_movement_delay_when_not_waiting(
 ) -> None:
     actor, order, rider = await _owned_actor_and_order(db_session, status="PICKED_UP")
     await _assign_rider(db_session, order, rider)
-    now = datetime(2026, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC) + timedelta(minutes=10)
     await _set_location_history(
         redis_client,
         rider.id,
@@ -295,7 +295,7 @@ async def test_slow_assigned_rider_is_traffic_delay(
 ) -> None:
     actor, order, rider = await _owned_actor_and_order(db_session, status="PICKED_UP")
     await _assign_rider(db_session, order, rider)
-    now = datetime(2026, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC) + timedelta(minutes=10)
     await _set_location_history(
         redis_client,
         rider.id,
@@ -321,7 +321,7 @@ async def test_waiting_at_restaurant_does_not_claim_movement_delay(
 ) -> None:
     actor, order, rider = await _owned_actor_and_order(db_session, status="READY")
     await _assign_rider(db_session, order, rider)
-    now = datetime(2026, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC) + timedelta(minutes=10)
     await _set_location_history(
         redis_client,
         rider.id,
