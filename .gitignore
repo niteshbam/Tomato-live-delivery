@@ -14,3 +14,4 @@ build/
 # Local infrastructure data
 postgres-data/
 redis-data/
+*.rdb
