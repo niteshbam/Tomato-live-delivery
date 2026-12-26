@@ -51,13 +51,13 @@ migrations before executing the suite:
 docker compose up --build -d
 docker compose exec postgres createdb -U tomato tomato_test
 docker compose exec api alembic upgrade head
-export TEST_DATABASE_URL=postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5432/tomato_test
+export TEST_DATABASE_URL=postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5433/tomato_test
 python -m pytest -q
 ruff check .
 ```
 
 In PowerShell, set the test database URL with
-`$env:TEST_DATABASE_URL="postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5432/tomato_test"`.
+`$env:TEST_DATABASE_URL="postgresql+asyncpg://tomato:YOUR_DB_PASSWORD@localhost:5433/tomato_test"`.
 
 ### Rider location load check
 

@@ -5,7 +5,7 @@ x-api-environment: &api-environment
   DATABASE_URL: postgresql+asyncpg://tomato:tomato_dev@postgres:5432/tomato
   TEST_DATABASE_URL: postgresql+asyncpg://tomato:tomato_dev@postgres:5432/tomato_test
   REDIS_URL: redis://redis:6379/0
-  JWT_SECRET: local-development-jwt-secret-change-this-value
+  JWT_SECRET: ${JWT_SECRET:-local-development-jwt-secret-change-this-value}
   PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-development-webhook-secret-change-this-value}
   AI_API_KEY: ${AI_API_KEY:-}
   AI_API_URL: ${AI_API_URL:-https://api.openai.com/v1/chat/completions}
@@ -26,6 +26,8 @@ x-worker-common: &worker-common
       condition: service_healthy
     redis:
       condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
 
 services:
   postgres:
@@ -57,6 +59,16 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment: *api-environment
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -69,9 +81,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
-        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=3)"]
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 10
